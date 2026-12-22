@@ -1,0 +1,48 @@
+name: build-apk
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "Android SDK: $SDK"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"; fi
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-37.2" "build-tools;36.0.0" "build-tools;37.0.0" "platform-tools" 2>&1 | tail -n 15
+          ls "$SDK/platforms" "$SDK/build-tools"
+
+      - name: Build mainline debug APK
+        env:
+          JAVA_TOOL_OPTIONS: ""
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleMainlineDebug --no-daemon --stacktrace --console=plain
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gadgetbridge-hwstore-debug
+          path: app/build/outputs/apk/mainline/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
